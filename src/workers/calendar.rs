@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-use chrono::{DateTime, NaiveTime, Utc};
+use chrono::{DateTime, NaiveDateTime, NaiveTime, Utc};
 use icalendar::{Calendar, CalendarComponent, Component, DatePerhapsTime, EventStatus};
 use std::{env, time::Duration};
 use tokio::time::interval;
@@ -23,20 +23,43 @@ use crate::state::{AppState, CalendarCache};
 
 const ZERO_TIME: NaiveTime = NaiveTime::from_hms_opt(0, 0, 0).unwrap();
 
+fn local_to_utc(local: NaiveDateTime) -> DateTime<Utc> {
+    // When clocks go forward, an hour of local time is skipped. Use the time after it instead
+    local
+        .and_local_timezone(*DEFAULT_TZ)
+        .earliest()
+        .or_else(|| {
+            (local + chrono::Duration::hours(1))
+                .and_local_timezone(*DEFAULT_TZ)
+                .earliest()
+        })
+        .map_or(local.and_utc(), |dt| dt.to_utc())
+}
+
 fn process_datetime(dt: DatePerhapsTime) -> Option<DateTime<Utc>> {
     match dt {
-        DatePerhapsTime::Date(date) => Some(
-            date.and_time(ZERO_TIME)
-                .and_local_timezone(*DEFAULT_TZ)
-                .unwrap()
-                .to_utc(),
-        ),
+        DatePerhapsTime::Date(date) => Some(local_to_utc(date.and_time(ZERO_TIME))),
         DatePerhapsTime::DateTime(dt) => dt.try_into_utc(),
     }
 }
 
+async fn fetch_calendar(url: &str) -> reqwest::Result<String> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(30))
+        .build()?
+        .get(url)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await
+}
+
 async fn get_busy_status(url: &str) -> anyhow::Result<(bool, DateTime<Utc>)> {
-    let contents = reqwest::get(url).await?.text().await?;
+    // The URL gives access to the calendar, so keep it out of the logs
+    let contents = fetch_calendar(url)
+        .await
+        .map_err(reqwest::Error::without_url)?;
     let calendar = contents
         .parse::<Calendar>()
         .map_err(|e| anyhow::anyhow!(e))?;
@@ -75,13 +98,12 @@ async fn get_busy_status(url: &str) -> anyhow::Result<(bool, DateTime<Utc>)> {
     }
 
     let get_time = |offset_days: i64, hour: u32| {
-        (now + chrono::Duration::days(offset_days))
-            .date_naive()
-            .and_hms_opt(hour, 0, 0)
-            .unwrap()
-            .and_local_timezone(*DEFAULT_TZ)
-            .unwrap()
-            .to_utc()
+        let today = now.with_timezone(&*DEFAULT_TZ).date_naive();
+        local_to_utc(
+            (today + chrono::Duration::days(offset_days))
+                .and_hms_opt(hour, 0, 0)
+                .unwrap(),
+        )
     };
 
     // Nighttime configuration - configured at 23.00-08.00 in user-configured timezone
@@ -156,10 +178,11 @@ pub async fn calendar_worker(state: AppState) {
                 }
             }
             Err(ref err) => {
-                consecutive_fail_count += 1;
+                consecutive_fail_count = consecutive_fail_count.saturating_add(1);
                 eprintln!("Calendar worker failed to update busy status: {err:?}");
                 if consecutive_fail_count >= MAX_CONSECUTIVE_FAILS {
-                    return;
+                    // The last known status is outdated by now
+                    *state.status.write().await = CalendarCache::unknown();
                 }
             }
         }

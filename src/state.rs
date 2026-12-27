@@ -23,6 +23,16 @@ pub struct CalendarCache {
     pub timestamp: String,
 }
 
+impl CalendarCache {
+    // The frontend shows this timestamp as "busy at the moment"
+    pub fn unknown() -> Self {
+        Self {
+            is_busy: true,
+            timestamp: "2099-12-31 23:59".to_owned(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,

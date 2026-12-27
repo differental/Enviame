@@ -57,11 +57,7 @@ async fn main() -> anyhow::Result<()> {
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let db_pool = PgPool::connect(&database_url).await?;
 
-    let initial_cache = CalendarCache {
-        is_busy: true,
-        timestamp: "2099-12-31 23:59".to_owned(),
-    };
-    let initial_cache = Arc::new(RwLock::new(initial_cache));
+    let initial_cache = Arc::new(RwLock::new(CalendarCache::unknown()));
 
     let state = AppState {
         db: db_pool,
