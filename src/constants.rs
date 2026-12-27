@@ -50,6 +50,16 @@ pub static DEPLOY_ENV: LazyLock<String> =
 pub static ALLOW_MODIFY_DB: LazyLock<bool> =
     LazyLock::new(|| *DEPLOY_ENV == "prod" || *DEPLOY_ENV == "beta");
 
+// Whether to switch off the whole app and only show a "disabled" page
+pub static APP_DISABLED: LazyLock<bool> = LazyLock::new(|| {
+    env::var("APP_DISABLED").is_ok_and(|value| {
+        !value.is_empty()
+            && value
+                .parse()
+                .expect("APP_DISABLED must be either true or false")
+    })
+});
+
 // Cargo package version, as specified in Cargo.toml
 pub const CARGO_PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 

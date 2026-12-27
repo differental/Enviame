@@ -27,6 +27,7 @@ use routes::{
     apply::handle_apply,
     assets::serve_embedded_assets,
     calendar::handle_calendar_status_query,
+    disabled::disabled_router,
     form::handle_form_submission,
     login::handle_login,
     message::handle_message_query,
@@ -39,6 +40,7 @@ mod workers;
 use workers::{calendar::calendar_worker, email::email_worker};
 
 mod constants;
+use constants::APP_DISABLED;
 
 mod headers;
 use headers::security_headers;
@@ -54,6 +56,16 @@ use state::{AppState, CalendarCache};
 async fn main() -> anyhow::Result<()> {
     dotenvy::dotenv().ok();
 
+    let port: u16 = env::var("APP_PORT")
+        .expect("APP_PORT must be set")
+        .parse()
+        .expect("APP_PORT must be a valid number");
+
+    // No database connection or workers in this case
+    if *APP_DISABLED {
+        return serve(disabled_router(), port).await;
+    }
+
     let database_url = env::var("DATABASE_URL").expect("DATABASE_URL must be set");
     let db_pool = PgPool::connect(&database_url).await?;
 
@@ -63,11 +75,6 @@ async fn main() -> anyhow::Result<()> {
         db: db_pool,
         status: initial_cache,
     };
-
-    let port: u16 = env::var("APP_PORT")
-        .expect("APP_PORT must be set")
-        .parse()
-        .expect("APP_PORT must be a valid number");
 
     let csrf_config = CsrfConfig::default().with_secure(true);
 
@@ -97,6 +104,10 @@ async fn main() -> anyhow::Result<()> {
         .layer(middleware::from_fn(security_headers))
         .with_state(state);
 
+    serve(app, port).await
+}
+
+async fn serve(app: Router, port: u16) -> anyhow::Result<()> {
     let addr = SocketAddr::from(([0, 0, 0, 0], port));
     println!("Server running on {addr}");
 

@@ -120,6 +120,9 @@ APP_PORT=3000
 
 # Deploy environment, relevant in displaying beta warning and modifying db below
 DEPLOY_ENV=dev
+
+# Set to true and restart to switch the whole app off. Every page then shows "This service is unavailable."
+APP_DISABLED=false
 ```
 
 
