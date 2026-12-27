@@ -1,10 +1,8 @@
 let apiEmail = null, apiName = null;
 
 async function checkLogin() {
-    const { token, source } = getToken();
-    if (!token) return;
-
-    const response = await fetch(`/api/login?token=${token}`);
+    const token = getToken();
+    const response = await fetch(token ? `/api/login?token=${token}` : "/api/login");
     const data = await response.json();
 
     if (data.email && data.name) {
@@ -28,14 +26,11 @@ async function checkLogin() {
         emailCopy.innerText = `A copy of this message will be sent to ${data.email}`;
         emailCopy.style.display = "block";
 
-        if (source === "params") {
-            setToken(token);
-        }
         if (data.verified === false) {
             // If account was not-verified before, show the "verified" popup
             showSwal("Account Verified!", "Your account has been verified.", "success");
         }
-    } else if (source === "params") {
+    } else if (token) {
         document.getElementById("tokenStatus").innerText = `Token Invalid: ${token}`;
     }
 }
@@ -89,7 +84,6 @@ async function submitForm(event) {
     const name = apiName || document.getElementById("name").value.trim();
     const email = apiEmail || document.getElementById("email").value.trim();
     const message = document.getElementById("message").value.trim();
-    const { token } = getToken();
 
     if (!name || !email) {
         showSwal("Error", "Name and Email are required!", "error");
@@ -114,7 +108,7 @@ async function submitForm(event) {
                 const response = await fetch("/api/submit", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ csrf_token: csrfToken, name, email, message, token, priority: selectedPriority })
+                    body: JSON.stringify({ csrf_token: csrfToken, name, email, message, priority: selectedPriority })
                 });
 
                 if (response.ok) {

@@ -16,17 +16,18 @@
 use axum::{
     Json,
     extract::{Query, State},
-    http::header,
+    http::{HeaderMap, header},
     response::IntoResponse,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::state::AppState;
-use crate::utils::internal_error;
+use crate::utils::{cookie_token, internal_error};
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
-    token: String,
+    // Set when opening a login link. Otherwise, the token is in the cookie
+    token: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -40,10 +41,16 @@ struct LoginResponse {
 pub async fn handle_login(
     Query(params): Query<LoginRequest>,
     State(state): State<AppState>,
+    headers: HeaderMap,
 ) -> impl IntoResponse {
+    let token = params
+        .token
+        .or_else(|| cookie_token(&headers).map(str::to_owned))
+        .unwrap_or_default();
+
     let result = match sqlx::query!(
         "SELECT email, name, verified, role FROM users WHERE token = $1",
-        params.token
+        token
     )
     .fetch_optional(&state.db)
     .await
@@ -58,7 +65,7 @@ pub async fn handle_login(
                 && let Err(err) = sqlx::query!(
                     "UPDATE users SET verified = $1 WHERE token = $2",
                     true,
-                    params.token
+                    token
                 )
                 .execute(&state.db)
                 .await
@@ -69,7 +76,7 @@ pub async fn handle_login(
             (
                 [(
                     header::SET_COOKIE,
-                    format!("token={}; Path=/; Secure; SameSite=Strict", params.token),
+                    format!("token={token}; Path=/; HttpOnly; Secure; SameSite=Strict"),
                 )],
                 Json(LoginResponse {
                     email: Some(user.email),

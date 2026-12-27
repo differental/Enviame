@@ -14,7 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use axum::{
-    http::StatusCode,
+    http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use hmac::{Hmac, KeyInit, Mac};
@@ -40,6 +40,16 @@ pub fn generate_random_token() -> String {
         .take(32) // 32-character token
         .map(char::from)
         .collect()
+}
+
+/// Reads the login token from the cookies of a request
+pub fn cookie_token(headers: &HeaderMap) -> Option<&str> {
+    headers
+        .get(header::COOKIE)?
+        .to_str()
+        .ok()?
+        .split(';')
+        .find_map(|cookie| cookie.trim().strip_prefix("token="))
 }
 
 pub fn is_valid_name(name: &str) -> bool {

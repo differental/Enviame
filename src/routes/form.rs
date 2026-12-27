@@ -25,7 +25,7 @@ use std::net::SocketAddr;
 
 use crate::constants::{ALLOW_MODIFY_DB, MID_HASH_KEY};
 use crate::state::AppState;
-use crate::utils::{generate_hash, internal_error, is_valid_message};
+use crate::utils::{cookie_token, generate_hash, internal_error, is_valid_message};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -48,7 +48,6 @@ impl std::fmt::Display for MessagePriority {
 #[derive(Deserialize)]
 pub struct FormData {
     csrf_token: String,
-    token: Option<String>,
     message: String,
     priority: MessagePriority,
 }
@@ -88,8 +87,8 @@ pub async fn handle_form_submission(
             .into_response();
     }
 
-    let user = match payload.token {
-        Some(ref token) => match sqlx::query!(
+    let user = match cookie_token(&headers) {
+        Some(token) => match sqlx::query!(
             "SELECT uid, name, email, verified, role FROM users WHERE token = $1",
             token
         )

@@ -1,15 +1,6 @@
-function getCookie(name) {
-    const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
-    return match ? match[2] : null;
-}
-
+// The login cookie can't be read here, only the token of a login link
 function getToken() {
-    const token = new URLSearchParams(window.location.search).get("token");
-    return token ? { token, source: "params" } : { token: getCookie("token"), source: "cookie" };
-}
-
-function setToken(token) {
-    document.cookie = `token=${token}; path=/; Secure; HttpOnly`;
+    return new URLSearchParams(window.location.search).get("token");
 }
 
 function isValidEmail(email) {
