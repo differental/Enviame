@@ -15,7 +15,7 @@
 
 use chrono_tz::Tz;
 use lettre::{
-    SmtpTransport,
+    AsyncSmtpTransport, Tokio1Executor,
     transport::smtp::authentication::{Credentials, Mechanism},
 };
 use std::{env, sync::LazyLock};
@@ -91,8 +91,8 @@ pub static SMTP_PORT: LazyLock<u16> = LazyLock::new(|| {
 });
 
 // SMTP Mailer using lettre
-pub static MAILER: LazyLock<SmtpTransport> = LazyLock::new(|| {
-    SmtpTransport::starttls_relay(SMTP_SERVER.as_str())
+pub static MAILER: LazyLock<AsyncSmtpTransport<Tokio1Executor>> = LazyLock::new(|| {
+    AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(SMTP_SERVER.as_str())
         .expect("Invalid SMTP server")
         .port(*SMTP_PORT)
         .credentials(SMTP_CREDS.clone())

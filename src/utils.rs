@@ -18,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use hmac::{Hmac, KeyInit, Mac};
-use lettre::{Address, Message, Transport, message::header::ContentType};
+use lettre::{Address, AsyncTransport, Message, message::header::ContentType};
 use rand::{RngExt, distr::Alphanumeric};
 use sha2::Sha256;
 
@@ -114,6 +114,6 @@ pub async fn send_email(
         .header(ContentType::TEXT_HTML)
         .body(body.to_string())?;
 
-    MAILER.send(&email)?;
+    MAILER.send(email).await?;
     Ok(())
 }

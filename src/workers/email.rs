@@ -60,11 +60,28 @@ pub async fn email_worker(state: AppState) {
     from_map.insert("urgent".to_string(), from_urgent);
     from_map.insert("immediate".to_string(), from_immediate);
 
+    // Resume messages that were interrupted by a restart
+    if let Err(err) =
+        sqlx::query!("UPDATE messages SET status = 'pending' WHERE status = 'sending'")
+            .execute(&state.db)
+            .await
+    {
+        eprintln!("Email worker failed to resume interrupted messages: {err:?}");
+    }
+
     loop {
-        let messages = sqlx::query!("SELECT id, name, email, message, priority, sender, submitted_time, ua, ip FROM messages WHERE status = 'pending'")
+        // One at a time, so that a new immediate message doesn't wait for earlier ones
+        let messages = match sqlx::query!("SELECT id, name, email, message, priority, sender, submitted_time, ua, ip FROM messages WHERE status = 'pending' ORDER BY CASE priority WHEN 'immediate' THEN 0 WHEN 'urgent' THEN 1 ELSE 2 END, id LIMIT 1")
             .fetch_all(&state.db)
             .await
-            .unwrap();
+        {
+            Ok(messages) => messages,
+            Err(err) => {
+                eprintln!("Email worker failed to read messages: {err:?}");
+                sleep(Duration::from_secs(10)).await;
+                continue;
+            }
+        };
 
         if messages.is_empty() {
             sleep(Duration::from_secs(10)).await;
@@ -117,44 +134,57 @@ pub async fn email_worker(state: AppState) {
             };
             let user_body = user_template.render().expect("User email failed to render");
 
+            if let Err(err) = sqlx::query!(
+                "UPDATE messages SET status = 'sending' WHERE id = $1",
+                msg.id
+            )
+            .execute(&state.db)
+            .await
+            {
+                eprintln!("Email worker failed to update message status: {err:?}");
+                sleep(Duration::from_secs(10)).await;
+                continue;
+            }
+
             // Send email in new thread
             task::spawn(async move {
-                sqlx::query!(
-                    "UPDATE messages SET status = 'sending' WHERE id = $1",
-                    msg.id
-                )
-                .execute(&state.db)
-                .await
-                .unwrap();
+                let mut is_ok = false;
 
-                let mut is_ok = true;
+                // Wait before each attempt, in case the mail server is temporarily unavailable
+                for delay in [0, 5, 30] {
+                    sleep(Duration::from_secs(delay)).await;
 
-                let notification_result = send_email(
-                    from,
-                    &NOTIFICATION_EMAIL,
-                    &msg.email,
-                    &notification_subject,
-                    &notification_body,
-                )
-                .await;
+                    let notification_result = send_email(
+                        from,
+                        &NOTIFICATION_EMAIL,
+                        &msg.email,
+                        &notification_subject,
+                        &notification_body,
+                    )
+                    .await;
 
-                if let Err(ref err) = notification_result {
-                    eprintln!("Email worker failed to send notification: {err:?}");
-                    is_ok = false;
+                    match notification_result {
+                        Ok(()) => {
+                            is_ok = true;
+                            break;
+                        }
+                        Err(err) => {
+                            eprintln!("Email worker failed to send notification: {err:?}");
+                        }
+                    }
                 }
 
-                let user_result = send_email(
-                    from,
-                    &msg.email,
-                    &NOTIFICATION_EMAIL,
-                    &user_subject,
-                    &user_body,
-                )
-                .await;
-
-                if let Err(ref err) = user_result {
+                if is_ok
+                    && let Err(err) = send_email(
+                        from,
+                        &msg.email,
+                        &NOTIFICATION_EMAIL,
+                        &user_subject,
+                        &user_body,
+                    )
+                    .await
+                {
                     eprintln!("Email worker failed to send message receipt: {err:?}");
-                    is_ok = false;
                 }
 
                 let new_status = if is_ok { "sent" } else { "failed" };
@@ -169,7 +199,7 @@ pub async fn email_worker(state: AppState) {
                 .unwrap();
             });
 
-            sleep(Duration::from_secs(10)).await;
+            sleep(Duration::from_secs(1)).await;
         }
     }
 }

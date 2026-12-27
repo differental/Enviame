@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messages SET status = 'pending' WHERE status = 'sending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "5c5925c3b4e7b93c9d87f6f22799b4bb88faff65a982a92ffd7137c23d3dd305"
+}
