@@ -82,8 +82,11 @@ pub fn generate_hash(str: &str, hash_key: &str) -> String {
 }
 
 pub fn check_hash(str: &str, provided_hash: &str, hash_key: &str) -> bool {
-    let expected_hash = generate_hash(str, hash_key);
-    expected_hash == provided_hash
+    let mut mac = Hmac::<Sha256>::new_from_slice(hash_key.as_bytes())
+        .expect("HMAC can take a key of any size");
+    mac.update(str.as_bytes());
+    // Compares in constant time
+    hex::decode(provided_hash).is_ok_and(|hash| mac.verify_slice(&hash).is_ok())
 }
 
 pub fn escape_html(str: String) -> String {

@@ -19,6 +19,7 @@ use reqwest::Client;
 use serde::Deserialize;
 
 use crate::constants::{ALLOW_MODIFY_DB, RECAPTCHA_SECRET_KEY};
+use crate::rotation::create_link_token;
 use crate::routes::apply::send_login_link;
 use crate::state::AppState;
 use crate::utils::{internal_error, is_valid_email, is_valid_name};
@@ -81,7 +82,7 @@ pub async fn handle_resend_link(
                 && recaptcha_response.success
             {
                 let user = match sqlx::query!(
-                    "SELECT token FROM users WHERE (email, name) = ($1, $2)",
+                    "SELECT uid, token FROM users WHERE (email, name) = ($1, $2)",
                     payload.email.trim(),
                     payload.name.trim()
                 )
@@ -93,19 +94,9 @@ pub async fn handle_resend_link(
                 };
 
                 if let Some(rec) = user {
-                    if let Err(err) = sqlx::query!(
-                        "UPDATE users SET verified = false WHERE (email, name) = ($1, $2)",
-                        payload.email.trim(),
-                        payload.name.trim()
-                    )
-                    .execute(&state.db)
-                    .await
-                    {
-                        return internal_error(err);
-                    }
-
+                    let link_token = create_link_token(rec.uid, &rec.token);
                     tokio::spawn(async move {
-                        let _ = send_login_link(payload.email.trim(), &rec.token).await;
+                        let _ = send_login_link(payload.email.trim(), &link_token).await;
                     });
 
                     /* if let Err(ref err) = link_result {

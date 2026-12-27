@@ -40,6 +40,8 @@ use workers::{calendar::calendar_worker, email::email_worker};
 
 mod constants;
 
+mod rotation;
+
 mod utils;
 
 mod state;

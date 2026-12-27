@@ -54,7 +54,7 @@ pub static ALLOW_MODIFY_DB: LazyLock<bool> =
 pub const CARGO_PKG_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 // --- Keys and Secrets ---
-// Message ID Hash Key, used in message query API
+// Message ID Hash Key, used in message query API and to sign resent login links
 pub static MID_HASH_KEY: LazyLock<String> =
     LazyLock::new(|| env::var("HASH_KEY").expect("HASH_KEY must be set"));
 

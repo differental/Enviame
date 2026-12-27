@@ -67,9 +67,9 @@ Features that integrate Enviame with smartwatches and other delivery options are
 
 ### Roles and Verification
 
-The `verified` column of the `users` table is used to mark users who have logged in once (and thus, have received and clicked the link in their email, meaning their emails addresses are verified). When a user "resends" their login link, this column is changed back to false before a successful login attempt with their token [^1]. 
+The `verified` column of the `users` table is used to mark users who have logged in once (and thus, have received and clicked the link in their email, meaning their emails addresses are verified).
 
-[^1]: The token is not reset during this process, and it is in discussion whether a token reset would make the system more robust against troll attacks.
+When a user "resends" their login link, they receive a link with a new token. The old link keeps working until the new one is opened, and then stops working on all devices.
 
 The `role` column of the `users` table is used to distinguish between different categories of users. It is stored as an integer, and it is 0 by default during registration.
 

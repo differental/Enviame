@@ -21,6 +21,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
+use crate::rotation::apply_link_token;
 use crate::state::AppState;
 use crate::utils::{cookie_token, internal_error};
 
@@ -47,6 +48,10 @@ pub async fn handle_login(
         .token
         .or_else(|| cookie_token(&headers).map(str::to_owned))
         .unwrap_or_default();
+    let token = match apply_link_token(&state.db, token).await {
+        Ok(token) => token,
+        Err(err) => return internal_error(err),
+    };
 
     let result = match sqlx::query!(
         "SELECT email, name, verified, role FROM users WHERE token = $1",
