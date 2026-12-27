@@ -22,6 +22,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 use crate::state::AppState;
+use crate::utils::internal_error;
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
@@ -40,25 +41,29 @@ pub async fn handle_login(
     Query(params): Query<LoginRequest>,
     State(state): State<AppState>,
 ) -> impl IntoResponse {
-    let result = sqlx::query!(
+    let result = match sqlx::query!(
         "SELECT email, name, verified, role FROM users WHERE token = $1",
         params.token
     )
     .fetch_optional(&state.db)
     .await
-    .unwrap();
+    {
+        Ok(result) => result,
+        Err(err) => return internal_error(err),
+    };
 
     match result {
         Some(user) => {
-            if !user.verified {
-                sqlx::query!(
+            if !user.verified
+                && let Err(err) = sqlx::query!(
                     "UPDATE users SET verified = $1 WHERE token = $2",
                     true,
                     params.token
                 )
                 .execute(&state.db)
                 .await
-                .unwrap();
+            {
+                return internal_error(err);
             }
 
             (

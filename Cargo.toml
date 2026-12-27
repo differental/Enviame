@@ -34,4 +34,3 @@ inherits = "release"
 lto = "fat"
 strip = true
 codegen-units = 1
-panic = "abort"

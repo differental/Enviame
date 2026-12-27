@@ -13,12 +13,26 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
 use hmac::{Hmac, KeyInit, Mac};
 use lettre::{Message, Transport, message::header::ContentType};
 use rand::{RngExt, distr::Alphanumeric};
 use sha2::Sha256;
 
 use crate::constants::MAILER;
+
+/// Logs an unexpected error, and hides its details from the client
+pub fn internal_error(err: impl std::fmt::Display) -> Response {
+    eprintln!("Request failed: {err}");
+    (
+        StatusCode::INTERNAL_SERVER_ERROR,
+        "Something went wrong. Please try again later.",
+    )
+        .into_response()
+}
 
 pub fn generate_random_token() -> String {
     rand::rng()

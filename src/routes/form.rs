@@ -25,7 +25,7 @@ use std::net::SocketAddr;
 
 use crate::constants::{ALLOW_MODIFY_DB, MID_HASH_KEY};
 use crate::state::AppState;
-use crate::utils::generate_hash;
+use crate::utils::{generate_hash, internal_error};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -83,13 +83,16 @@ pub async fn handle_form_submission(
     }
 
     let user = match payload.token {
-        Some(ref token) => sqlx::query!(
+        Some(ref token) => match sqlx::query!(
             "SELECT uid, verified, role FROM users WHERE token = $1",
             token
         )
         .fetch_optional(&state.db)
         .await
-        .unwrap(),
+        {
+            Ok(user) => user,
+            Err(err) => return internal_error(err),
+        },
         None => None,
     };
 
@@ -122,7 +125,7 @@ pub async fn handle_form_submission(
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| remote_addr.ip().to_string());
 
-    let message_id = sqlx::query!(
+    let message_id = match sqlx::query!(
         "INSERT INTO messages (status, user_uid, sender, name, email, message, priority, ua, ip) VALUES ('pending', $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
         user.as_ref().map(|u| u.uid),
         sender_status,
@@ -135,8 +138,10 @@ pub async fn handle_form_submission(
     )
         .fetch_one(&state.db)
         .await
-        .expect("Failed to insert data")
-        .id;
+    {
+        Ok(message) => message.id,
+        Err(err) => return internal_error(err),
+    };
     let mid_hash = generate_hash(&message_id.to_string(), &MID_HASH_KEY);
 
     (

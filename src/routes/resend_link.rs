@@ -21,6 +21,7 @@ use serde::Deserialize;
 use crate::constants::{ALLOW_MODIFY_DB, RECAPTCHA_SECRET_KEY};
 use crate::routes::apply::send_login_link;
 use crate::state::AppState;
+use crate::utils::internal_error;
 
 #[derive(Deserialize)]
 pub struct ResendLinkRequest {
@@ -75,23 +76,29 @@ pub async fn handle_resend_link(
             if let Ok(recaptcha_response) = response.json::<RecaptchaResponse>().await
                 && recaptcha_response.success
             {
-                if let Some(rec) = sqlx::query!(
+                let user = match sqlx::query!(
                     "SELECT token FROM users WHERE (email, name) = ($1, $2)",
                     payload.email.trim(),
                     payload.name.trim()
                 )
                 .fetch_optional(&state.db)
                 .await
-                .unwrap()
                 {
-                    sqlx::query!(
+                    Ok(user) => user,
+                    Err(err) => return internal_error(err),
+                };
+
+                if let Some(rec) = user {
+                    if let Err(err) = sqlx::query!(
                         "UPDATE users SET verified = false WHERE (email, name) = ($1, $2)",
                         payload.email.trim(),
                         payload.name.trim()
                     )
                     .execute(&state.db)
                     .await
-                    .unwrap();
+                    {
+                        return internal_error(err);
+                    }
 
                     tokio::spawn(async move {
                         let _ =

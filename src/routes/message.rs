@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::MID_HASH_KEY;
 use crate::state::AppState;
-use crate::utils::check_hash;
+use crate::utils::{check_hash, internal_error};
 
 #[derive(Deserialize)]
 pub struct MessageStatusRequest {
@@ -52,9 +52,8 @@ pub async fn handle_message_query(
     match sqlx::query!("SELECT status FROM messages WHERE id = $1", params.mid)
         .fetch_optional(&state.db)
         .await
-        .unwrap()
     {
-        Some(rec) => (
+        Ok(Some(rec)) => (
             StatusCode::OK,
             Json(MessageStatusResponse {
                 mid: params.mid,
@@ -62,6 +61,7 @@ pub async fn handle_message_query(
             }),
         )
             .into_response(),
-        None => (StatusCode::BAD_REQUEST, "Requested message does not exist.").into_response(),
+        Ok(None) => (StatusCode::BAD_REQUEST, "Requested message does not exist.").into_response(),
+        Err(err) => internal_error(err),
     }
 }

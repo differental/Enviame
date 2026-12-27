@@ -24,7 +24,7 @@ use crate::constants::{
     RECAPTCHA_SECRET_KEY,
 };
 use crate::state::AppState;
-use crate::utils::{generate_random_token, send_email};
+use crate::utils::{generate_random_token, internal_error, send_email};
 
 #[derive(Template)]
 #[template(path = "email_link.html")]
@@ -123,6 +123,13 @@ pub async fn handle_apply(
                 .await
                 {
                     Ok(_) => (),
+                    Err(err)
+                        if !err
+                            .as_database_error()
+                            .is_some_and(|err| err.is_unique_violation()) =>
+                    {
+                        return internal_error(err);
+                    }
                     Err(_) => {
                         return (StatusCode::BAD_REQUEST, "Duplicate Email").into_response();
                     }
