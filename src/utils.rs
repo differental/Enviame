@@ -18,7 +18,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use hmac::{Hmac, KeyInit, Mac};
-use lettre::{Message, Transport, message::header::ContentType};
+use lettre::{Address, Message, Transport, message::header::ContentType};
 use rand::{RngExt, distr::Alphanumeric};
 use sha2::Sha256;
 
@@ -40,6 +40,18 @@ pub fn generate_random_token() -> String {
         .take(32) // 32-character token
         .map(char::from)
         .collect()
+}
+
+pub fn is_valid_name(name: &str) -> bool {
+    !name.is_empty() && name.chars().count() <= 100 && !name.chars().any(char::is_control)
+}
+
+pub fn is_valid_email(email: &str) -> bool {
+    email.len() <= 254 && email.parse::<Address>().is_ok()
+}
+
+pub fn is_valid_message(message: &str) -> bool {
+    !message.is_empty() && message.chars().count() <= 5000 && !message.contains('\0')
 }
 
 pub fn capitalize_first(s: String) -> String {

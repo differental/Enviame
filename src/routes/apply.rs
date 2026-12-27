@@ -24,7 +24,9 @@ use crate::constants::{
     RECAPTCHA_SECRET_KEY,
 };
 use crate::state::AppState;
-use crate::utils::{generate_random_token, internal_error, send_email};
+use crate::utils::{
+    generate_random_token, internal_error, is_valid_email, is_valid_name, send_email,
+};
 
 #[derive(Template)]
 #[template(path = "email_link.html")]
@@ -46,10 +48,9 @@ struct RecaptchaResponse {
     success: bool,
 }
 
-pub async fn send_login_link(name: &str, email: &str, token: &str) -> anyhow::Result<()> {
+pub async fn send_login_link(email: &str, token: &str) -> anyhow::Result<()> {
     // It would be more reasonable to move this to the worker
     //    if there were significant registration/resend-link traffic
-    let subject = format!("[Enviame] Login link for {name}");
     let link = format!("{}?token={}", *HOMEPAGE_URL, token);
     let link_template = LinkEmailTemplate {
         link: &link,
@@ -63,7 +64,7 @@ pub async fn send_login_link(name: &str, email: &str, token: &str) -> anyhow::Re
         &FROM_STANDARD,
         email,
         &NOTIFICATION_EMAIL,
-        &subject,
+        "[Enviame] Login link",
         &link_body,
     )
     .await
@@ -86,6 +87,10 @@ pub async fn handle_apply(
     // Validate csrf token
     if token.verify(&payload.csrf_token).is_err() {
         return (StatusCode::BAD_REQUEST, "CSRF token invalid.").into_response();
+    }
+
+    if !is_valid_name(payload.name.trim()) || !is_valid_email(payload.email.trim()) {
+        return (StatusCode::BAD_REQUEST, "Name or email invalid.").into_response();
     }
 
     if payload.recaptcha.is_empty() {
@@ -136,8 +141,7 @@ pub async fn handle_apply(
                 }
 
                 tokio::spawn(async move {
-                    let _ =
-                        send_login_link(payload.name.trim(), payload.email.trim(), &token).await;
+                    let _ = send_login_link(payload.email.trim(), &token).await;
                 });
 
                 /* if let Err(ref err) = link_result {

@@ -25,7 +25,7 @@ use std::net::SocketAddr;
 
 use crate::constants::{ALLOW_MODIFY_DB, MID_HASH_KEY};
 use crate::state::AppState;
-use crate::utils::{generate_hash, internal_error};
+use crate::utils::{generate_hash, internal_error, is_valid_message};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -49,8 +49,6 @@ impl std::fmt::Display for MessagePriority {
 pub struct FormData {
     csrf_token: String,
     token: Option<String>,
-    email: String,
-    name: String,
     message: String,
     priority: MessagePriority,
 }
@@ -82,9 +80,17 @@ pub async fn handle_form_submission(
         return (StatusCode::BAD_REQUEST, "CSRF token invalid.").into_response();
     }
 
+    if !is_valid_message(payload.message.trim()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            "Messages must have between 1 and 5000 characters.",
+        )
+            .into_response();
+    }
+
     let user = match payload.token {
         Some(ref token) => match sqlx::query!(
-            "SELECT uid, verified, role FROM users WHERE token = $1",
+            "SELECT uid, name, email, verified, role FROM users WHERE token = $1",
             token
         )
         .fetch_optional(&state.db)
@@ -97,19 +103,18 @@ pub async fn handle_form_submission(
     };
 
     // Disallow guests (temporarily)
-    if user.is_none() {
+    let Some(user) = user else {
         return (
             StatusCode::FORBIDDEN,
             "Guests are currently not allowed to send messages. Apply for an account below.",
         )
             .into_response();
-    }
+    };
 
     let sender_status = match user {
-        Some(ref u) if u.verified && u.role == 1 => "trusted",
-        Some(ref u) if u.verified => "verified",
-        Some(_) => "unverified",
-        None => "guest",
+        ref u if u.verified && u.role == 1 => "trusted",
+        ref u if u.verified => "verified",
+        _ => "unverified",
     };
 
     let user_agent = headers
@@ -121,16 +126,17 @@ pub async fn handle_form_submission(
     let ip = headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.split(',').next())
+        // The last entry is added by the reverse proxy, any others can be forged by the client
+        .and_then(|s| s.rsplit(',').next())
         .map(|s| s.trim().to_string())
         .unwrap_or_else(|| remote_addr.ip().to_string());
 
     let message_id = match sqlx::query!(
         "INSERT INTO messages (status, user_uid, sender, name, email, message, priority, ua, ip) VALUES ('pending', $1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
-        user.as_ref().map(|u| u.uid),
+        user.uid,
         sender_status,
-        payload.name.trim(),
-        payload.email.trim(),
+        user.name,
+        user.email,
         payload.message.trim(),
         payload.priority.to_string(),
         user_agent,

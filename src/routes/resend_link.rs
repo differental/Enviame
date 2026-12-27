@@ -21,7 +21,7 @@ use serde::Deserialize;
 use crate::constants::{ALLOW_MODIFY_DB, RECAPTCHA_SECRET_KEY};
 use crate::routes::apply::send_login_link;
 use crate::state::AppState;
-use crate::utils::internal_error;
+use crate::utils::{internal_error, is_valid_email, is_valid_name};
 
 #[derive(Deserialize)]
 pub struct ResendLinkRequest {
@@ -53,6 +53,10 @@ pub async fn handle_resend_link(
     // Validate csrf token
     if token.verify(&payload.csrf_token).is_err() {
         return (StatusCode::BAD_REQUEST, "CSRF token invalid.").into_response();
+    }
+
+    if !is_valid_name(payload.name.trim()) || !is_valid_email(payload.email.trim()) {
+        return (StatusCode::BAD_REQUEST, "Name or email invalid.").into_response();
     }
 
     if payload.recaptcha.is_empty() {
@@ -101,9 +105,7 @@ pub async fn handle_resend_link(
                     }
 
                     tokio::spawn(async move {
-                        let _ =
-                            send_login_link(payload.name.trim(), payload.email.trim(), &rec.token)
-                                .await;
+                        let _ = send_login_link(payload.email.trim(), &rec.token).await;
                     });
 
                     /* if let Err(ref err) = link_result {
