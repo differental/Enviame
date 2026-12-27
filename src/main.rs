@@ -14,7 +14,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 use axum::{
-    Router,
+    Router, middleware,
     routing::{get, post},
 };
 use axum_csrf::{CsrfConfig, CsrfLayer};
@@ -39,6 +39,9 @@ mod workers;
 use workers::{calendar::calendar_worker, email::email_worker};
 
 mod constants;
+
+mod headers;
+use headers::security_headers;
 
 mod rotation;
 
@@ -70,7 +73,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()
         .expect("APP_PORT must be a valid number");
 
-    let csrf_config = CsrfConfig::default();
+    let csrf_config = CsrfConfig::default().with_secure(true);
 
     let state_clone = state.clone();
     tokio::spawn(async move {
@@ -95,6 +98,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/calendar", get(handle_calendar_status_query))
         .route("/assets/{*file}", get(serve_embedded_assets))
         .layer(CsrfLayer::new(csrf_config))
+        .layer(middleware::from_fn(security_headers))
         .with_state(state);
 
     let addr = SocketAddr::from(([0, 0, 0, 0], port));

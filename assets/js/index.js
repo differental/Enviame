@@ -17,7 +17,8 @@ async function checkLogin() {
         emailElement.disabled = true;
 
         const tokenStatus = document.getElementById("tokenStatus");
-        tokenStatus.innerHTML = `Logged in as ${data.name} <img id="verifiedIcon" src="/assets/img/${data.role === 0 ? "tick_gray.svg" : data.role === 1 ? "tick_gold.svg" : "tick_blue.svg"}" width="26" height="26" style="display: inline;">`;
+        tokenStatus.innerHTML = `Logged in as <span id="accountName"></span> <img id="verifiedIcon" src="/assets/img/${data.role === 0 ? "tick_gray.svg" : data.role === 1 ? "tick_gold.svg" : "tick_blue.svg"}" width="26" height="26" style="display: inline;">`;
+        document.getElementById("accountName").innerText = data.name;
         tokenStatus.style.display = "block";
 
         document.getElementById("nameFields").style.display = "none";
